@@ -1,3 +1,12 @@
+## Unreleased
+
+- Add a `library` user define so packagers can bundle a locally built
+  `libavif_native` instead of downloading a release artifact. Relative paths
+  are resolved against the declaring `pubspec.yaml`, and the `{target}`,
+  `{profile}`, and `{libraryFileName}` placeholders let one define cover every
+  native-assets target. The manifest, download, and checksum are skipped for
+  user-provided libraries.
+
 ## 0.2.0
 
 - Add `premultiplyAlpha` to `decodeAvif` and `AvifDecoder`. libavif now
