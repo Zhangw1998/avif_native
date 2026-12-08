@@ -19,6 +19,10 @@ Local builds are for reproduction and smoke testing only:
 tool/native/build_unix.sh macos-arm64 full-aom-aom
 ```
 
+To try a local build in an app, set the `library` user define described in the
+README, for example `library: {target}/{profile}/{libraryFileName}`, instead of
+downloading the release artifact.
+
 The dav1d profiles require Meson. AOM x64 builds require NASM.
 
 ## GitHub release

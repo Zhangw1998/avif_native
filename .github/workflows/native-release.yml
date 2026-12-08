@@ -18,11 +18,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { target: macos-arm64, runner: macos-14 }
-          - { target: macos-x64, runner: macos-14 }
-          - { target: ios-device-arm64, runner: macos-14 }
-          - { target: ios-simulator-arm64, runner: macos-14 }
-          - { target: ios-simulator-x64, runner: macos-14 }
+          - { target: macos-arm64, runner: macos-15 }
+          - { target: macos-x64, runner: macos-15 }
+          - { target: ios-device-arm64, runner: macos-15 }
+          - { target: ios-simulator-arm64, runner: macos-15 }
+          - { target: ios-simulator-x64, runner: macos-15 }
           - { target: android-arm64, runner: ubuntu-24.04 }
           - { target: android-arm, runner: ubuntu-24.04 }
           - { target: android-x64, runner: ubuntu-24.04 }

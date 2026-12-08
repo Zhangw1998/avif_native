@@ -9,16 +9,14 @@ Future<void> main(List<String> args) async {
   await build(args, (input, output) async {
     if (!input.config.buildCodeAssets) return;
 
-    final features = _define(input, 'features', 'full');
-    final profile = _profile(
-      features: features,
-      decoder: _define(
-        input,
-        'decoder',
-        features == 'decode' ? 'dav1d' : 'aom',
-      ),
-      encoder: _define(input, 'encoder', 'aom'),
-    );
+    final localLibrary = _localLibrary(input);
+    if (localLibrary != null) {
+      output.dependencies.add(localLibrary);
+      output.assets.code.add(_codeAsset(input, localLibrary));
+      return;
+    }
+
+    final profile = _profileFromDefines(input);
     final target = _target(input.config.code);
     final key = '$target-$profile';
     final manifestUri = input.packageRoot.resolve('native/manifest.json');
@@ -42,15 +40,98 @@ Future<void> main(List<String> args) async {
       manifestUri: manifestUri,
       artifact: artifact,
     );
-    output.assets.code.add(
-      CodeAsset(
-        package: input.packageName,
-        name: 'src/avif_ffi.dart',
-        linkMode: DynamicLoadingBundled(),
-        file: library,
-      ),
-    );
+    output.assets.code.add(_codeAsset(input, library));
   });
+}
+
+CodeAsset _codeAsset(HookInput input, Uri library) => CodeAsset(
+  package: input.packageName,
+  name: 'src/avif_ffi.dart',
+  linkMode: DynamicLoadingBundled(),
+  file: library,
+);
+
+/// Resolves `hooks.user_defines.avif_native.library` when it is set.
+///
+/// A locally built library is bundled as-is: the release manifest, the download
+/// and the SHA-256 checks only protect downloaded artifacts, so they are
+/// skipped. `{target}`, `{profile}` and `{libraryFileName}` placeholders are
+/// expanded so that a single define can select the library for every
+/// native-assets target. Flutter invokes the hook once per Android ABI and once
+/// per macOS/iOS architecture.
+Uri? _localLibrary(HookInput input) {
+  final define = input.userDefines['library'];
+  if (define == null) return null;
+  if (define is! String) {
+    throw const FormatException(
+      'hooks.user_defines.avif_native.library must be a string path',
+    );
+  }
+
+  final library = _resolveUserDefinesPath(
+    input,
+    _expandLibraryPlaceholders(input, define),
+  );
+  final type = FileSystemEntity.typeSync(library.toFilePath());
+  if (type != FileSystemEntityType.file) {
+    final reason = switch (type) {
+      FileSystemEntityType.directory => 'a directory',
+      FileSystemEntityType.notFound => 'missing',
+      _ => 'not a regular file',
+    };
+    throw StateError(
+      'hooks.user_defines.avif_native.library must point to an existing '
+      'shared library file, but ${library.toFilePath()} is $reason',
+    );
+  }
+  return library;
+}
+
+String _expandLibraryPlaceholders(HookInput input, String path) {
+  if (!path.contains('{')) return path;
+
+  final placeholders = <String, String Function()>{
+    'target': () => _target(input.config.code),
+    'profile': () => _profileFromDefines(input),
+    'libraryFileName': () =>
+        input.config.code.targetOS.dylibFileName('avif_native'),
+  };
+  var expanded = path;
+  for (final MapEntry(key: name, value: resolve) in placeholders.entries) {
+    final placeholder = '{$name}';
+    if (expanded.contains(placeholder)) {
+      expanded = expanded.replaceAll(placeholder, resolve());
+    }
+  }
+  if (expanded.contains('{') || expanded.contains('}')) {
+    throw FormatException(
+      'hooks.user_defines.avif_native.library contains an unknown '
+      'placeholder: $path. Supported placeholders are '
+      '${placeholders.keys.map((name) => '{$name}').join(', ')}',
+    );
+  }
+  return expanded;
+}
+
+Uri _resolveUserDefinesPath(HookInput input, String path) {
+  if (File(path).isAbsolute) return Uri.file(path);
+  final base = input.userDefines.baseUri(['library']);
+  if (base == null) {
+    throw const FormatException(
+      'Cannot resolve hooks.user_defines.avif_native.library: the user '
+      'define source has no base path',
+    );
+  }
+  return base.resolve(path);
+}
+
+String _profileFromDefines(HookInput input) {
+  final features = _define(input, 'features', 'full');
+  return _profile(
+    features: features,
+    decoder: _define(input, 'decoder', features == 'decode' ? 'dav1d' : 'aom'),
+    encoder: _define(input, 'encoder', 'aom'),
+  );
 }
 
 String _define(HookInput input, String name, String fallback) {
